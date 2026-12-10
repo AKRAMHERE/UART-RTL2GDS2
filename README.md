@@ -1,52 +1,111 @@
-# uart_core: RTL to GDSII with an open-source toolchain (IHP SG13G2, 130 nm)
+# UART RTL-to-GDSII — IHP SG13G2 (130 nm)
 
-8N1 UART transmitter and receiver with a runtime baud divider, taken from Verilog to a DRC/LVS-checked GDS.
+An 8N1 UART transmitter and receiver taken from synthesizable Verilog RTL through an open-source digital implementation flow to GDSII using the IHP SG13G2 130 nm process.
 
-| Stage | Tool |
+## Physical layout
+
+![UART core physical layout](docs/images/uart_core_layout.png)
+
+The image is the final physical-layout view. The generated GDSII database is available at [`final/gds/uart_core.gds`](final/gds/uart_core.gds).
+
+## Design and implementation flow
+
+| Stage | Tool / artifact |
 |---|---|
-| RTL simulation (self-checking) | Icarus Verilog |
-| Lint | Verilator |
-| Synthesis | Yosys (via LibreLane) |
-| Floorplan, placement, CTS, routing, STA, RCX, IR drop | OpenROAD / OpenSTA |
-| GDS stream-out, XOR | Magic, KLayout |
-| DRC | Magic; the KLayout deck is part of `make flow` but was not run in my sandbox |
-| LVS | Netgen |
+| RTL | Verilog (`rtl/uart_core.v`) |
+| Functional verification | Icarus Verilog; self-checking testbench (`tb/tb_uart_core.v`) |
+| Lint | Verilator (through LibreLane configuration) |
+| Synthesis | Yosys, invoked by LibreLane |
+| Floorplanning, placement, CTS and routing | OpenROAD / LibreLane |
+| Static timing and parasitic extraction | OpenSTA / OpenROAD RCX |
+| GDS stream-out and layout inspection | Magic and KLayout |
+| DRC / LVS | OpenROAD router checks, Magic DRC and Netgen LVS |
 
-## Layout
-- `rtl/uart_core.v`: design (see header comment for the interface)
-- `tb/tb_uart_core.v`: self-checking testbench (loopback at several divisors, TX timing, +-3 % RX tolerance, framing error, break, glitch rejection, reset mid-frame)
-- `librelane/config.yaml`: flow configuration (50 MHz target, 40 % core utilisation)
-- `Makefile`: `make sim`, `make synth`, `make flow`, `make view`
+## Repository structure
 
-## Run it
+```text
+.
+├── rtl/                  # UART RTL
+├── tb/                   # Self-checking testbench
+├── scripts/              # Quick synthesis helper
+├── librelane/            # Physical-design flow configuration
+├── final/
+│   ├── gds/              # Final GDSII
+│   ├── def/              # Final DEF
+│   ├── lef/              # Abstract layout view
+│   ├── lib/              # Timing libraries (PVT corners)
+│   ├── sdf/              # Timing annotation (PVT corners)
+│   ├── spef/             # Extracted parasitics
+│   ├── metrics.csv       # Flow metrics
+│   ├── metrics.json      # Machine-readable flow metrics
+│   └── flow.log          # Implementation log
+├── docs/images/          # README layout image
+├── Makefile
+└── README.md
 ```
-make sim      # expect: TB PASSED: 269 checks
-make flow     # RTL -> GDS, results in final/ (gds/, lef/, spef/, sdf/, nl/, metrics.json)
-make view
+
+## Run
+
+### RTL simulation
+
+```sh
+make sim
 ```
-Versions that worked together: LibreLane 3.0.17 with IHP-Open-PDK commit
-`c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c` (the commit LibreLane 3.0.17 pins) and OpenROAD `dcf36133` (its pinned build).
-The easiest way to get all tools matched is LibreLane's Nix shell or the IIC-OSIC-TOOLS container.
-A newer PDK needs LibreLane 3.1 (the PDK renamed `LIB` to `CELL_LIBS`).
-Use `--manual-pdk --pdk-root <path>`; `ciel` can fetch the PDK too.
 
-## Results (nominal 50 MHz run)
-Die 137 x 156 um. 585 standard cells (9366 um^2), 72 flops, 716 filler cells.
+The checked-in testbench is self-checking. The recorded run reported `TB PASSED: 269 checks`.
 
-| Check | Result |
-|---|---|
-| Router DRC | 0 |
-| Magic DRC | 0 |
-| LVS (Netgen) | 0 differences |
+### Quick synthesis estimate
+
+```sh
+make synth
+```
+
+### Full RTL-to-GDS flow
+
+The flow expects LibreLane and the IHP SG13G2 PDK. By default, the Makefile expects the PDK at `../IHP-Open-PDK`; override `PDK_ROOT` if it is installed elsewhere.
+
+```sh
+make flow PDK_ROOT=/path/to/IHP-Open-PDK
+```
+
+### View the GDS
+
+```sh
+make view PDK_ROOT=/path/to/IHP-Open-PDK
+```
+
+Tool versions used for the recorded run: LibreLane 3.0.17 and the IHP-Open-PDK revision `c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c`. The original flow notes recommend a matched LibreLane / PDK environment, such as the LibreLane Nix shell or IIC-OSIC-TOOLS container.
+
+## Recorded implementation results
+
+The following values are taken from the included nominal 50 MHz run and its project notes; they are not independent re-measurements.
+
+| Metric | Recorded result |
+|---|---:|
+| Target clock period | 20 ns (50 MHz) |
+| Die dimensions | 137 × 156 µm |
+| Standard cells | 585 |
+| Standard-cell area | 9,366 µm² |
+| Flip-flops | 72 |
+| Filler cells | 716 |
+| Router DRC | 0 violations |
+| Magic DRC | 0 violations |
+| Netgen LVS | 0 differences |
 | Antenna | 0 violations |
-| KLayout vs Magic XOR | 0 differences |
-| Setup WNS, slow 1.08 V / 125 C | +13.1 ns at a 20 ns clock |
-| Hold WNS, fast 1.32 V / -40 C | +0.11 ns |
-| Max slew / cap | 0 / 0 |
-| Power, typ | about 0.49 mW at default activity |
+| KLayout vs. Magic XOR | 0 differences |
+| Setup WNS, slow corner (1.08 V / 125 °C) | +13.1 ns |
+| Hold WNS, fast corner (1.32 V / −40 °C) | +0.11 ns |
+| Typical-corner power estimate | ~0.49 mW at default activity |
 
-Notes:
-- **KLayout DRC was not run here.** The IHP deck needs KLayout >= 0.29 with Ruby; my sandbox only had 0.28 with Ruby or 0.30 without it, so I skipped that step (`--skip KLayout.DRC`). The Magic DRC and the router's DRC are clean. Run the full `make flow` on a machine with a complete KLayout (the Nix shell or IIC-OSIC-TOOLS have one) before treating the layout as signed off.
-- 125 hold buffers were inserted, mostly on inputs (IO min input delay is 0).
-- One max-fanout report on the CTS root buffer (`clkbuf_0_clk`, fanout 16 vs limit 8); it does not gate signoff.
-- Setup slack of 13 ns means the design could be pushed well past 50 MHz: lower `CLOCK_PERIOD` and rerun.
+### Verification scope and limitations
+
+- **KLayout DRC was not run** in the recorded environment. The project notes report a KLayout / Ruby version mismatch and that this step was skipped. The zero-violation DRC results above refer to the router checks and Magic DRC, not KLayout DRC.
+- The recorded notes report 125 hold buffers, mostly on inputs, because the configured minimum input delay is zero.
+- A CTS root-buffer max-fanout report was noted (fanout 16 against a limit of 8); it did not gate the recorded flow.
+- Treat these as results from the supplied run, not as a claim of foundry sign-off or tape-out readiness. Re-run the complete flow in a compatible environment before making a sign-off claim.
+
+## Notes
+
+- `CLOCK_PERIOD` is set to 20 ns in `librelane/config.yaml`.
+- The design targets the IHP SG13G2 130 nm PDK.
+- The checked-in `final/` directory is a snapshot of generated implementation outputs. `make clean` removes `final/` and local run data; preserve a copy before using that target if you want to retain the snapshot.
