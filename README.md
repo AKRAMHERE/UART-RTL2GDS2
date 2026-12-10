@@ -4,7 +4,7 @@ An 8N1 UART transmitter and receiver taken from synthesizable Verilog RTL throug
 
 ## Physical layout
 
-![UART core physical layout](docs/images/uart_core_layout.png)
+![UART core physical layout](docs/images/uart_core.png)
 
 The image is the final physical-layout view. The generated GDSII database is available at [`final/gds/uart_core.gds`](final/gds/uart_core.gds).
 
