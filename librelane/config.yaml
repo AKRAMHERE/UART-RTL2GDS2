@@ -1,0 +1,19 @@
+# RTL -> GDS for uart_core on IHP SG13G2 (130 nm), LibreLane "Classic" flow.
+meta:
+  version: 3
+
+DESIGN_NAME: uart_core
+VERILOG_FILES: dir::../rtl/uart_core.v
+
+# 50 MHz target. IHP SG13G2 comfortably closes far faster than this for a UART;
+# tighten CLOCK_PERIOD later to see where the design actually saturates.
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20
+
+# Floorplan: relative sizing from a target core utilisation.
+FP_SIZING: relative
+FP_CORE_UTIL: 40
+PL_TARGET_DENSITY_PCT: 55
+
+# Lint RTL before synthesis (Verilator).
+RUN_LINTER: true
